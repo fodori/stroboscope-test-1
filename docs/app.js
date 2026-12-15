@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const APP_VERSION = "0.10.0";
+  const APP_VERSION = "0.11.0";
   const STORAGE_KEY = "stroboscope-custom-v1";
   const BASE_HZ = 0.2;
 
@@ -159,6 +159,15 @@
     );
     if (edgeRadio) edgeRadio.checked = true;
     updateLabels();
+    syncEdgeControls();
+  }
+
+  function syncEdgeControls() {
+    const fade =
+      document.querySelector('input[name="edge"]:checked')?.value === "fade";
+    els.duty.disabled = fade;
+    const field = $("field-duty");
+    if (field) field.classList.toggle("is-disabled", fade);
   }
 
   function updateLabels() {
@@ -286,6 +295,7 @@
     clearOffTimer("left");
     clearOffTimer("right");
     els.session.classList.remove("edge-fade");
+    els.session.style.removeProperty("--fade-ms");
     els.circleLeft.classList.remove("on");
     els.circleRight.classList.remove("on");
   }
@@ -363,15 +373,27 @@
     const totalSec = settings.durationMin * 60;
 
     if (settings.edge === "fade") {
-      // CSS transition stays 500ms for the whole session. JS only toggles .on.
+      // Half period fade-in, half period fade-out. 1 Hz = 500ms + 500ms.
+      // The CSS duration is only rewritten when Hz changes, and one frame
+      // before the class toggle, so a steady frequency keeps fading every cycle.
       els.session.classList.add("edge-fade");
-      const fadeMs = 500;
       const startedAt = performance.now();
+      let appliedMs = -1;
 
       const hudDimTimer = setTimeout(() => {
         els.hud.classList.add("dimmed");
         els.tapHint.classList.add("dimmed");
       }, 4000);
+
+      const runCycle = (elapsedSec, hz, fadeMs) => {
+        if (!sessionRunning) return;
+        flashEye("left", els.circleLeft, fadeMs);
+        flashEye("right", els.circleRight, fadeMs);
+        els.hudPhase.textContent = phaseName(elapsedSec, settings);
+        els.hudHz.textContent = `${formatHz(hz)} Hz`;
+        els.hudTime.textContent = formatTime(totalSec - elapsedSec);
+        beatTimer = setTimeout(cycle, fadeMs * 2);
+      };
 
       const cycle = () => {
         if (!sessionRunning) return;
@@ -380,12 +402,15 @@
           finishSession();
           return;
         }
-        flashEye("left", els.circleLeft, fadeMs);
-        flashEye("right", els.circleRight, fadeMs);
-        els.hudPhase.textContent = "Fade";
-        els.hudHz.textContent = "0.5s + 0.5s";
-        els.hudTime.textContent = formatTime(totalSec - elapsedSec);
-        beatTimer = setTimeout(cycle, fadeMs * 2);
+        const hz = Math.max(0.05, hzAt(elapsedSec, settings));
+        const fadeMs = Math.max(1, Math.round(500 / hz));
+        if (fadeMs !== appliedMs) {
+          appliedMs = fadeMs;
+          els.session.style.setProperty("--fade-ms", `${fadeMs}ms`);
+          requestAnimationFrame(() => runCycle(elapsedSec, hz, fadeMs));
+          return;
+        }
+        runCycle(elapsedSec, hz, fadeMs);
       };
 
       cycle();
@@ -510,7 +535,10 @@
     els.duration.addEventListener("change", markCustomDirty);
     els.countdownSelect.addEventListener("change", markCustomDirty);
     document.querySelectorAll('input[name="mode"], input[name="edge"]').forEach((el) => {
-      el.addEventListener("change", markCustomDirty);
+      el.addEventListener("change", () => {
+        markCustomDirty();
+        syncEdgeControls();
+      });
     });
   }
 

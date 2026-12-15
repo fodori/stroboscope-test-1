@@ -155,6 +155,10 @@ body {
   margin-bottom: 14px;
 }
 
+.field.is-disabled {
+  opacity: 0.4;
+}
+
 .field > span {
   display: flex;
   justify-content: space-between;
@@ -295,7 +299,7 @@ body {
 
 /* Fixed CSS transition. Duration is never changed from JS, so every toggle fades. */
 .screen-session.edge-fade .eye-circle {
-  transition: opacity 500ms linear;
+  transition: opacity var(--fade-ms, 500ms) linear;
 }
 
 .session-hud {
