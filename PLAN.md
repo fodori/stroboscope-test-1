@@ -46,8 +46,8 @@ Mobilra optimalizált, fullscreen PWA: VR-szerű (50/50) nézetben két kör ala
 | Egyéni        | *utolsó mentett*               |         |      |
 
 ## Deploy
-1. Statikus fájlok a repo gyökerében
-2. GitHub Actions / Pages: `main` → GitHub Pages
+1. Statikus fájlok: `docs/` (GitHub Pages source: `main` /docs)
+2. Opcionális Actions workflow: `.github/workflows/pages.yml`
 3. URL: `https://fodori.github.io/stroboscope-test-1/`
 
 ## Feltételezések (kérdés nélkül tovább)

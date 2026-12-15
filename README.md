@@ -25,10 +25,10 @@ Részletes terv: [PLAN.md](./PLAN.md)
 
 ## Helyi futtatás
 
-Bármilyen statikus szerver a repo gyökeréből, pl.:
+A webapp a `docs/` mappában van (GitHub Pages forrás).
 
 ```bash
-python3 -m http.server 8080
+cd docs && python3 -m http.server 8080
 ```
 
 Majd: `http://localhost:8080`
@@ -37,11 +37,11 @@ Majd: `http://localhost:8080`
 
 ## Deploy
 
-Push a `main` branchre → GitHub Actions (`Deploy GitHub Pages`) publikálja.
+A repo Pages forrása: **`main` branch `/docs` mappa** (és opcionálisan GitHub Actions workflow).
 
-**Első alkalommal** a repo Settings → Pages → Source: **GitHub Actions**.
+Push a `main`re → frissül: `https://fodori.github.io/stroboscope-test-1/`
 
-Várható URL: `https://fodori.github.io/stroboscope-test-1/`
+Ha a Actions-alapú deployt is szeretnéd: Settings → Pages → Source: **GitHub Actions**.
 
 ## Figyelmeztetés
 
