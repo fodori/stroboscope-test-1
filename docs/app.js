@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const APP_VERSION = "0.11.0";
+  const APP_VERSION = "0.12.0";
   const STORAGE_KEY = "stroboscope-custom-v1";
   const BASE_HZ = 0.2;
 
@@ -106,6 +106,7 @@
   let countdownTimer = null;
   let wakeLock = null;
   let beatTimer = null;
+  let altTimer = null;
   let sessionRunning = false;
   /** @type {Record<string, number | null>} */
   const offTimers = { left: null, right: null };
@@ -296,6 +297,8 @@
     clearOffTimer("right");
     els.session.classList.remove("edge-fade");
     els.session.style.removeProperty("--fade-ms");
+    els.circleLeft.style.removeProperty("--fade-ms");
+    els.circleRight.style.removeProperty("--fade-ms");
     els.circleLeft.classList.remove("on");
     els.circleRight.classList.remove("on");
   }
@@ -363,6 +366,10 @@
       clearTimeout(beatTimer);
       beatTimer = null;
     }
+    if (altTimer != null) {
+      clearTimeout(altTimer);
+      altTimer = null;
+    }
     clearCircles();
     showScreen("session");
     els.hud.classList.remove("dimmed");
@@ -374,28 +381,29 @@
 
     if (settings.edge === "fade") {
       // Half period fade-in, half period fade-out. 1 Hz = 500ms + 500ms.
-      // The CSS duration is only rewritten when Hz changes, and one frame
-      // before the class toggle, so a steady frequency keeps fading every cycle.
+      // Sync: both eyes together. Alternate: right eye starts half a period later.
+      // Each eye keeps its own CSS duration so the other eye's fade is not reset.
       els.session.classList.add("edge-fade");
       const startedAt = performance.now();
-      let appliedMs = -1;
+      const alternate = settings.mode === "alternate";
+      const eyes = [
+        { key: "left", el: els.circleLeft, appliedMs: -1, slot: "beat" },
+        { key: "right", el: els.circleRight, appliedMs: -1, slot: "alt" },
+      ];
+      let rightArmed = false;
 
       const hudDimTimer = setTimeout(() => {
         els.hud.classList.add("dimmed");
         els.tapHint.classList.add("dimmed");
       }, 4000);
 
-      const runCycle = (elapsedSec, hz, fadeMs) => {
-        if (!sessionRunning) return;
-        flashEye("left", els.circleLeft, fadeMs);
-        flashEye("right", els.circleRight, fadeMs);
-        els.hudPhase.textContent = phaseName(elapsedSec, settings);
-        els.hudHz.textContent = `${formatHz(hz)} Hz`;
-        els.hudTime.textContent = formatTime(totalSec - elapsedSec);
-        beatTimer = setTimeout(cycle, fadeMs * 2);
+      const later = (slot, fn, delay) => {
+        const id = setTimeout(fn, delay);
+        if (slot === "alt") altTimer = id;
+        else beatTimer = id;
       };
 
-      const cycle = () => {
+      const startEye = (eye) => () => {
         if (!sessionRunning) return;
         const elapsedSec = (performance.now() - startedAt) / 1000;
         if (elapsedSec >= totalSec) {
@@ -404,16 +412,33 @@
         }
         const hz = Math.max(0.05, hzAt(elapsedSec, settings));
         const fadeMs = Math.max(1, Math.round(500 / hz));
-        if (fadeMs !== appliedMs) {
-          appliedMs = fadeMs;
-          els.session.style.setProperty("--fade-ms", `${fadeMs}ms`);
-          requestAnimationFrame(() => runCycle(elapsedSec, hz, fadeMs));
+
+        const run = () => {
+          if (!sessionRunning) return;
+          flashEye(eye.key, eye.el, fadeMs);
+          if (eye.key === "left") {
+            els.hudPhase.textContent = phaseName(elapsedSec, settings);
+            els.hudHz.textContent = `${formatHz(hz)} Hz`;
+            els.hudTime.textContent = formatTime(totalSec - elapsedSec);
+            if (alternate && !rightArmed) {
+              rightArmed = true;
+              later("alt", startEye(eyes[1]), fadeMs);
+            }
+          }
+          later(eye.slot, startEye(eye), fadeMs * 2);
+        };
+
+        if (fadeMs !== eye.appliedMs) {
+          eye.appliedMs = fadeMs;
+          eye.el.style.setProperty("--fade-ms", `${fadeMs}ms`);
+          requestAnimationFrame(run);
           return;
         }
-        runCycle(elapsedSec, hz, fadeMs);
+        run();
       };
 
-      cycle();
+      startEye(eyes[0])();
+      if (!alternate) startEye(eyes[1])();
       startSession._hudDimTimer = hudDimTimer;
       return;
     }
@@ -470,6 +495,10 @@
     if (beatTimer != null) {
       clearTimeout(beatTimer);
       beatTimer = null;
+    }
+    if (altTimer != null) {
+      clearTimeout(altTimer);
+      altTimer = null;
     }
     if (startSession._hudDimTimer) {
       clearTimeout(startSession._hudDimTimer);
