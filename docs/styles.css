@@ -53,10 +53,32 @@ body {
   margin: 0 auto;
 }
 
+.header-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .header h1 {
   margin: 0;
   font-size: 1.75rem;
   letter-spacing: 0.02em;
+}
+
+.app-version {
+  flex-shrink: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.version-footer {
+  margin: 8px 0 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.75rem;
 }
 
 .subtitle {

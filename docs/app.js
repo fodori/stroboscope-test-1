@@ -1,6 +1,7 @@
 (() => {
   "use strict";
 
+  const APP_VERSION = "0.4.0";
   const STORAGE_KEY = "stroboscope-custom-v1";
   const BASE_HZ = 0.2;
 
@@ -581,6 +582,12 @@
   }
 
   function init() {
+    const ver = `v${APP_VERSION}`;
+    const verEl = $("app-version");
+    const verFooter = $("app-version-footer");
+    if (verEl) verEl.textContent = ver;
+    if (verFooter) verFooter.textContent = APP_VERSION;
+
     writeForm(draft);
     renderProfiles();
     bindForm();

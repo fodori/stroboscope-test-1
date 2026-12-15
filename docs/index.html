@@ -11,14 +11,17 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icons/icon-180.png" />
   <title>Stroboscope</title>
-  <link rel="stylesheet" href="styles.css?v=4" />
+  <link rel="stylesheet" href="styles.css?v=0.4.0" />
 </head>
 <body>
   <div id="app">
     <!-- SETTINGS -->
     <section id="screen-settings" class="screen screen-settings" aria-label="Settings">
       <header class="header">
-        <h1>Stroboscope</h1>
+        <div class="header-row">
+          <h1>Stroboscope</h1>
+          <span class="app-version" id="app-version">v0.4.0</span>
+        </div>
         <p class="subtitle">Experimental meditation light stimulus</p>
       </header>
 
@@ -92,6 +95,8 @@
         <button type="button" class="btn btn-primary" id="btn-start">Start</button>
         <button type="button" class="btn btn-ghost" id="btn-install" hidden>Install (PWA)</button>
       </div>
+
+      <p class="version-footer">Version <span id="app-version-footer">0.4.0</span></p>
     </section>
 
     <!-- COUNTDOWN -->
@@ -124,6 +129,6 @@
     </section>
   </div>
 
-  <script src="app.js?v=4" defer></script>
+  <script src="app.js?v=0.4.0" defer></script>
 </body>
 </html>
