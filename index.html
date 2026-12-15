@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="Mobil stroboszkóp meditáció – kísérleti PWA" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icons/icon-180.png" />
+  <title>Stroboscope</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- SETTINGS -->
+    <section id="screen-settings" class="screen screen-settings" aria-label="Beállítások">
+      <header class="header">
+        <h1>Stroboscope</h1>
+        <p class="subtitle">Kísérleti meditációs fénystimulus</p>
+      </header>
+
+      <div class="disclaimer" role="note">
+        Csak kísérleti használatra. Ne használd epilepsziás érzékenység esetén.
+      </div>
+
+      <section class="card">
+        <h2>Profilok</h2>
+        <div class="profile-grid" id="profile-grid"></div>
+      </section>
+
+      <section class="card" id="custom-panel">
+        <h2>Egyéni beállítások</h2>
+
+        <label class="field">
+          <span>Frekvencia <strong id="label-hz">10 Hz</strong></span>
+          <input type="range" id="input-hz" min="1" max="40" step="0.5" value="10" />
+        </label>
+
+        <label class="field">
+          <span>Villanás arány <strong id="label-duty">40%</strong></span>
+          <input type="range" id="input-duty" min="5" max="90" step="5" value="40" />
+          <small>Magasabb = hosszabb fény, rövidebb sötét</small>
+        </label>
+
+        <fieldset class="field field-mode">
+          <legend>Mód</legend>
+          <label class="radio">
+            <input type="radio" name="mode" value="sync" checked />
+            <span>Szinkron (mindkét szem együtt)</span>
+          </label>
+          <label class="radio">
+            <input type="radio" name="mode" value="alternate" />
+            <span>Alternáló (jobb ↔ bal)</span>
+          </label>
+        </fieldset>
+
+        <label class="field">
+          <span>Session hossz</span>
+          <select id="input-duration">
+            <option value="5">5 perc</option>
+            <option value="10" selected>10 perc</option>
+            <option value="20">20 perc</option>
+            <option value="30">30 perc</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Fölfutás <strong id="label-ramp-up">60 s</strong></span>
+          <input type="range" id="input-ramp-up" min="0" max="180" step="15" value="60" />
+        </label>
+
+        <label class="field">
+          <span>Lecsengés <strong id="label-ramp-down">60 s</strong></span>
+          <input type="range" id="input-ramp-down" min="0" max="180" step="15" value="60" />
+        </label>
+
+        <label class="field">
+          <span>Indítás előtti visszaszámláló</span>
+          <select id="input-countdown">
+            <option value="5">5 mp</option>
+            <option value="10" selected>10 mp</option>
+            <option value="15">15 mp</option>
+          </select>
+        </label>
+      </section>
+
+      <div class="actions">
+        <button type="button" class="btn btn-primary" id="btn-start">Start</button>
+        <button type="button" class="btn btn-ghost" id="btn-install" hidden>Telepítés (PWA)</button>
+      </div>
+    </section>
+
+    <!-- COUNTDOWN -->
+    <section id="screen-countdown" class="screen screen-countdown hidden" aria-live="assertive">
+      <p class="countdown-hint">Helyezd a telefont a szemed elé</p>
+      <div class="countdown-number" id="countdown-number">10</div>
+      <button type="button" class="btn btn-ghost" id="btn-cancel-countdown">Mégse</button>
+    </section>
+
+    <!-- SESSION -->
+    <section id="screen-session" class="screen screen-session hidden" aria-label="Session">
+      <div class="eye-pane eye-left">
+        <div class="eye-circle" id="circle-left"></div>
+      </div>
+      <div class="eye-pane eye-right">
+        <div class="eye-circle" id="circle-right"></div>
+      </div>
+      <div class="session-hud" id="session-hud">
+        <span id="hud-phase">Fölfutás</span>
+        <span id="hud-hz">1.0 Hz</span>
+        <span id="hud-time">00:00</span>
+      </div>
+      <p class="session-tap-hint" id="session-tap-hint">Érintsd meg a leállításhoz</p>
+    </section>
+
+    <!-- DONE -->
+    <section id="screen-done" class="screen screen-done hidden">
+      <h2>Session vége</h2>
+      <p>Érintsd meg a képernyőt a visszatéréshez</p>
+    </section>
+  </div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
