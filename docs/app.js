@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const APP_VERSION = "0.12.0";
+  const APP_VERSION = "0.13.0";
   const STORAGE_KEY = "stroboscope-custom-v1";
   const BASE_HZ = 0.2;
 
@@ -380,30 +380,24 @@
     const totalSec = settings.durationMin * 60;
 
     if (settings.edge === "fade") {
-      // Half period fade-in, half period fade-out. 1 Hz = 500ms + 500ms.
-      // Sync: both eyes together. Alternate: right eye starts half a period later.
-      // Each eye keeps its own CSS duration so the other eye's fade is not reset.
+      // One shared clock. Alternate steps are half a period, so the lagging
+      // eye cannot catch up when the ramp shortens the interval.
+      // Each eye only updates its own CSS duration, one frame before it toggles.
       els.session.classList.add("edge-fade");
       const startedAt = performance.now();
       const alternate = settings.mode === "alternate";
       const eyes = [
-        { key: "left", el: els.circleLeft, appliedMs: -1, slot: "beat" },
-        { key: "right", el: els.circleRight, appliedMs: -1, slot: "alt" },
+        { key: "left", el: els.circleLeft, appliedMs: -1 },
+        { key: "right", el: els.circleRight, appliedMs: -1 },
       ];
-      let rightArmed = false;
+      let side = 0;
 
       const hudDimTimer = setTimeout(() => {
         els.hud.classList.add("dimmed");
         els.tapHint.classList.add("dimmed");
       }, 4000);
 
-      const later = (slot, fn, delay) => {
-        const id = setTimeout(fn, delay);
-        if (slot === "alt") altTimer = id;
-        else beatTimer = id;
-      };
-
-      const startEye = (eye) => () => {
+      const cycle = () => {
         if (!sessionRunning) return;
         const elapsedSec = (performance.now() - startedAt) / 1000;
         if (elapsedSec >= totalSec) {
@@ -412,33 +406,35 @@
         }
         const hz = Math.max(0.05, hzAt(elapsedSec, settings));
         const fadeMs = Math.max(1, Math.round(500 / hz));
+        const stepMs = alternate ? fadeMs : fadeMs * 2;
+        const targets = alternate ? [eyes[side]] : eyes;
 
         const run = () => {
           if (!sessionRunning) return;
-          flashEye(eye.key, eye.el, fadeMs);
-          if (eye.key === "left") {
-            els.hudPhase.textContent = phaseName(elapsedSec, settings);
-            els.hudHz.textContent = `${formatHz(hz)} Hz`;
-            els.hudTime.textContent = formatTime(totalSec - elapsedSec);
-            if (alternate && !rightArmed) {
-              rightArmed = true;
-              later("alt", startEye(eyes[1]), fadeMs);
-            }
-          }
-          later(eye.slot, startEye(eye), fadeMs * 2);
+          beatTimer = setTimeout(cycle, stepMs);
+          for (const eye of targets) flashEye(eye.key, eye.el, fadeMs);
+          if (alternate) side ^= 1;
+          els.hudPhase.textContent = phaseName(elapsedSec, settings);
+          els.hudHz.textContent = `${formatHz(hz)} Hz`;
+          els.hudTime.textContent = formatTime(totalSec - elapsedSec);
         };
 
-        if (fadeMs !== eye.appliedMs) {
-          eye.appliedMs = fadeMs;
-          eye.el.style.setProperty("--fade-ms", `${fadeMs}ms`);
+        let durationChanged = false;
+        for (const eye of targets) {
+          if (fadeMs !== eye.appliedMs) {
+            eye.appliedMs = fadeMs;
+            eye.el.style.setProperty("--fade-ms", `${fadeMs}ms`);
+            durationChanged = true;
+          }
+        }
+        if (durationChanged) {
           requestAnimationFrame(run);
           return;
         }
         run();
       };
 
-      startEye(eyes[0])();
-      if (!alternate) startEye(eyes[1])();
+      cycle();
       startSession._hudDimTimer = hudDimTimer;
       return;
     }
