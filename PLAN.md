@@ -21,9 +21,12 @@ Mobilra optimalizált, fullscreen PWA: VR-szerű (50/50) nézetben két kör ala
 ```
 - Session total: **5 / 10 / 20 / 30 perc** (max 30)
 - Ramp-up / ramp-down: konfigurálható (pl. 30–60 s)
-- Frekvencia: **1–40 Hz**
-- Duty cycle: villanás vs sötét arány (pl. 10–90% on)
-- Mód: **szinkron** (mindkét szem együtt) | **alternáló** (L-R-L-R)
+- Frekvencia: **1–40 Hz** (fölfutás/lecsengés **0.2 Hz**-től)
+- Duty cycle: villanás vs sötét arány (5–90% on)
+- Session: **1 / 5 / 10 / 20 / 30** perc
+- Ramp: 0–180 s, **5 s** lépésközzel
+- Mód: **szinkron** | **alternáló**
+- UI nyelve: **angol**
 
 ## UI – Settings
 - Előre definiált profilok (1 gomb = start-kész)

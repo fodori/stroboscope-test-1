@@ -1,14 +1,14 @@
 {
-  "name": "Stroboscope Meditáció",
+  "name": "Stroboscope Meditation",
   "short_name": "Stroboscope",
-  "description": "Kísérleti mobil stroboszkóp meditációs PWA",
+  "description": "Experimental mobile stroboscope meditation PWA",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
   "orientation": "any",
   "background_color": "#000000",
   "theme_color": "#000000",
-  "lang": "hu",
+  "lang": "en",
   "icons": [
     {
       "src": "icons/icon.svg",

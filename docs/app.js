@@ -2,13 +2,13 @@
   "use strict";
 
   const STORAGE_KEY = "stroboscope-custom-v1";
-  const BASE_HZ = 1;
+  const BASE_HZ = 0.2;
 
   const PROFILES = [
     {
-      id: "nyugalom",
-      name: "Nyugalom",
-      meta: "8 Hz · szinkron · 10 perc",
+      id: "calm",
+      name: "Calm",
+      meta: "8 Hz · sync · 10 min",
       settings: {
         hz: 8,
         duty: 30,
@@ -20,9 +20,9 @@
       },
     },
     {
-      id: "fokus",
-      name: "Fókusz",
-      meta: "12 Hz · alternáló · 10 perc",
+      id: "focus",
+      name: "Focus",
+      meta: "12 Hz · alternate · 10 min",
       settings: {
         hz: 12,
         duty: 40,
@@ -34,9 +34,9 @@
       },
     },
     {
-      id: "mely",
-      name: "Mély",
-      meta: "6 Hz · szinkron · 20 perc",
+      id: "deep",
+      name: "Deep",
+      meta: "6 Hz · sync · 20 min",
       settings: {
         hz: 6,
         duty: 25,
@@ -48,9 +48,9 @@
       },
     },
     {
-      id: "egyeni",
-      name: "Egyéni",
-      meta: "Utolsó mentett beállítás",
+      id: "custom",
+      name: "Custom",
+      meta: "Last saved settings",
       settings: null,
     },
   ];
@@ -96,7 +96,7 @@
     tapHint: $("session-tap-hint"),
   };
 
-  let activeProfileId = "egyeni";
+  let activeProfileId = "custom";
   let deferredInstallPrompt = null;
   let countdownTimer = null;
   let wakeLock = null;
@@ -161,7 +161,8 @@
   }
 
   function formatHz(hz) {
-    return Number.isInteger(hz) ? String(hz) : hz.toFixed(1);
+    const rounded = Math.round(hz * 10) / 10;
+    return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
   }
 
   function formatTime(sec) {
@@ -196,7 +197,7 @@
     activeProfileId = id;
     const profile = PROFILES.find((p) => p.id === id);
     if (!profile) return;
-    if (profile.id === "egyeni") {
+    if (profile.id === "custom") {
       draft = loadCustom() || defaultSettings();
     } else {
       draft = { ...profile.settings };
@@ -206,7 +207,7 @@
   }
 
   function markCustomDirty() {
-    activeProfileId = "egyeni";
+    activeProfileId = "custom";
     renderProfiles();
   }
 
@@ -280,9 +281,9 @@
 
   /**
    * Hz over time:
-   * ramp-up: BASE → target
+   * ramp-up: BASE (0.2) → target
    * hold: target
-   * ramp-down: target → BASE
+   * ramp-down: target → BASE (0.2)
    */
   function hzAt(elapsedSec, settings) {
     const totalSec = settings.durationMin * 60;
@@ -312,10 +313,10 @@
     const up = Math.min(settings.rampUpSec, totalSec / 2);
     const down = Math.min(settings.rampDownSec, totalSec / 2);
     const holdEnd = totalSec - down;
-    if (elapsedSec < up) return "Fölfutás";
-    if (elapsedSec < holdEnd) return "Tartás";
-    if (elapsedSec < totalSec) return "Lecsengés";
-    return "Vége";
+    if (elapsedSec < up) return "Ramp up";
+    if (elapsedSec < holdEnd) return "Hold";
+    if (elapsedSec < totalSec) return "Ramp down";
+    return "Done";
   }
 
   function startSession(settings) {
@@ -335,7 +336,6 @@
     let lastTs = startedAt;
     let hudFrames = 0;
 
-    // Dim HUD after a few seconds so it doesn't distract
     const hudDimTimer = setTimeout(() => {
       els.hud.classList.add("dimmed");
       els.tapHint.classList.add("dimmed");
@@ -355,13 +355,11 @@
 
       const hz = hzAt(elapsedSec, settings);
       phase += hz * dt;
-      // keep phase bounded
       if (phase > 1e6) phase -= Math.floor(phase);
 
       const cyclePos = phase - Math.floor(phase);
 
       if (alternate) {
-        // Mindkét szem a cél-Hz-en villan, 180° fáziseltolással.
         const leftFlash = cyclePos < duty;
         const rightPos = (cyclePos + 0.5) % 1;
         const rightFlash = rightPos < duty;
@@ -374,7 +372,7 @@
       hudFrames++;
       if (hudFrames % 8 === 0) {
         els.hudPhase.textContent = phaseName(elapsedSec, settings);
-        els.hudHz.textContent = `${formatHz(Math.round(hz * 10) / 10)} Hz`;
+        els.hudHz.textContent = `${formatHz(hz)} Hz`;
         els.hudTime.textContent = formatTime(totalSec - elapsedSec);
       }
 
@@ -382,8 +380,6 @@
     };
 
     rafId = requestAnimationFrame(tick);
-
-    // stash cleanup refs on function
     startSession._hudDimTimer = hudDimTimer;
   }
 
@@ -404,7 +400,6 @@
   function finishSession() {
     stopEngine();
     showScreen("done");
-    // Stay black/fullscreen until tap – then exit
   }
 
   function abortToSettings() {
@@ -420,7 +415,7 @@
   function beginCountdown(settings) {
     saveCustom(settings);
     draft = settings;
-    activeProfileId = "egyeni";
+    activeProfileId = "custom";
     renderProfiles();
 
     let remaining = settings.countdownSec;
@@ -441,7 +436,7 @@
 
   function onStart() {
     const settings = readForm();
-    // Clamp safety: max 30 min already in UI
+    if (settings.durationMin < 1) settings.durationMin = 1;
     if (settings.durationMin > 30) settings.durationMin = 30;
     if (settings.hz < 1) settings.hz = 1;
     if (settings.hz > 40) settings.hz = 40;
