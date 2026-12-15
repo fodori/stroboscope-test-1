@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const APP_VERSION = "0.5.0";
+  const APP_VERSION = "0.6.0";
   const STORAGE_KEY = "stroboscope-custom-v1";
   const BASE_HZ = 0.2;
 
@@ -101,8 +101,10 @@
   let deferredInstallPrompt = null;
   let countdownTimer = null;
   let wakeLock = null;
-  let rafId = null;
+  let beatTimer = null;
   let sessionRunning = false;
+  /** @type {Record<string, number | null>} */
+  const offTimers = { left: null, right: null };
 
   /** @type {ReturnType<typeof defaultSettings>} */
   let draft = loadCustom() || defaultSettings();
@@ -262,26 +264,28 @@
     }
   }
 
+  function clearOffTimer(key) {
+    if (offTimers[key] != null) {
+      clearTimeout(offTimers[key]);
+      offTimers[key] = null;
+    }
+  }
+
   function clearCircles() {
-    stopPulse(els.circleLeft);
-    stopPulse(els.circleRight);
+    clearOffTimer("left");
+    clearOffTimer("right");
+    els.circleLeft.classList.remove("on");
+    els.circleRight.classList.remove("on");
   }
 
-  function stopPulse(el) {
-    el.classList.remove("is-pulsing");
-    el.style.removeProperty("--pulse-duration");
-  }
-
-  /**
-   * Trigger one CSS fade pulse. Browser paints the fade; JS only starts it.
-   * Restart = remove class → reflow → add class (reliable on iOS/Android).
-   */
-  function triggerPulse(el, durationMs) {
-    el.style.setProperty("--pulse-duration", `${Math.max(16, durationMs)}ms`);
-    el.classList.remove("is-pulsing");
-    // Force reflow so the next animation run always restarts
-    void el.offsetWidth;
-    el.classList.add("is-pulsing");
+  /** Hard white for onMs, then hard black. No fade. One off-timer per eye. */
+  function flashEye(key, el, onMs) {
+    clearOffTimer(key);
+    el.classList.add("on");
+    offTimers[key] = setTimeout(() => {
+      offTimers[key] = null;
+      el.classList.remove("on");
+    }, onMs);
   }
 
   /**
@@ -325,15 +329,18 @@
   }
 
   /**
-   * Interval metronome (not absolute wall-clock flash slots):
-   * - Each flash schedules the next after periodMs = 1000/hz
-   * - Never skip a beat; never burst catch-up doubles
-   * - If late: re-anchor so spacing stays even from "now"
-   * Sync: both eyes on every beat. Alternate: L/R on alternating half-beats
-   *   (each eye still gets `hz` pulses/sec).
+   * One timer chain. Each beat schedules exactly one next beat after period.
+   * No catch-up burst (no double flash), no dropped beat (chain always continues).
+   * A few ms of timer lateness is fine. Hard on/off only.
+   * Sync: both eyes every period. Alternate: L then R every half period
+   * (each eye still flashes at the selected Hz).
    */
   function startSession(settings) {
     sessionRunning = true;
+    if (beatTimer != null) {
+      clearTimeout(beatTimer);
+      beatTimer = null;
+    }
     clearCircles();
     showScreen("session");
     els.hud.classList.remove("dimmed");
@@ -345,77 +352,55 @@
     const duty = Math.min(0.9, Math.max(0.05, settings.duty / 100));
     const alternate = settings.mode === "alternate";
     const startedAt = performance.now();
-    let lastHudAt = 0;
-
-    // Beat clock: equal spacing between consecutive beats
-    let nextBeatAt = startedAt;
-    let altToggle = false; // alternate mode: false=left, true=right
+    let altSide = 0;
 
     const hudDimTimer = setTimeout(() => {
       els.hud.classList.add("dimmed");
       els.tapHint.classList.add("dimmed");
     }, 4000);
 
-    const fireBeat = (hz) => {
-      // Full cycle period for one eye at this Hz
-      const periodMs = 1000 / Math.max(0.01, hz);
-      // Visible pulse length (smooth up/down via CSS keyframes)
-      const pulseMs = Math.max(16, periodMs * duty);
-
-      if (!alternate) {
-        triggerPulse(els.circleLeft, pulseMs);
-        triggerPulse(els.circleRight, pulseMs);
-        return periodMs;
-      }
-
-      // Half-period metronome: L, R, L, R... → each eye flashes at `hz`
-      if (!altToggle) triggerPulse(els.circleLeft, pulseMs);
-      else triggerPulse(els.circleRight, pulseMs);
-      altToggle = !altToggle;
-      return periodMs / 2;
-    };
-
-    const tick = (now) => {
+    const onBeat = () => {
       if (!sessionRunning) return;
 
+      const now = performance.now();
       const elapsedSec = (now - startedAt) / 1000;
       if (elapsedSec >= totalSec) {
         finishSession();
         return;
       }
 
-      const hz = hzAt(elapsedSec, settings);
+      const hz = Math.max(0.05, hzAt(elapsedSec, settings));
+      const periodMs = 1000 / hz;
+      const stepMs = alternate ? periodMs / 2 : periodMs;
+      // On-time shorter than the gap before THIS eye flashes again
+      const onMs = Math.max(16, Math.min(periodMs * duty, periodMs - 20));
 
-      // Fire at most one beat per frame — keeps spacing even, no catch-up burst
-      if (now >= nextBeatAt) {
-        const stepMs = fireBeat(hz);
-        nextBeatAt += stepMs;
+      // Next beat is armed before the flash so work time is not added to the gap.
+      beatTimer = setTimeout(onBeat, stepMs);
 
-        // Late? Do not skip and do not dump multiple flashes — re-anchor.
-        if (nextBeatAt < now) {
-          nextBeatAt = now + stepMs;
-        }
+      if (alternate) {
+        if (altSide === 0) flashEye("left", els.circleLeft, onMs);
+        else flashEye("right", els.circleRight, onMs);
+        altSide ^= 1;
+      } else {
+        flashEye("left", els.circleLeft, onMs);
+        flashEye("right", els.circleRight, onMs);
       }
 
-      if (now - lastHudAt > 250) {
-        lastHudAt = now;
-        els.hudPhase.textContent = phaseName(elapsedSec, settings);
-        els.hudHz.textContent = `${formatHz(hz)} Hz`;
-        els.hudTime.textContent = formatTime(totalSec - elapsedSec);
-      }
-
-      rafId = requestAnimationFrame(tick);
+      els.hudPhase.textContent = phaseName(elapsedSec, settings);
+      els.hudHz.textContent = `${formatHz(hz)} Hz`;
+      els.hudTime.textContent = formatTime(totalSec - elapsedSec);
     };
 
-    rafId = requestAnimationFrame(tick);
+    onBeat();
     startSession._hudDimTimer = hudDimTimer;
   }
 
   function stopEngine() {
     sessionRunning = false;
-    if (rafId != null) {
-      cancelAnimationFrame(rafId);
-      rafId = null;
+    if (beatTimer != null) {
+      clearTimeout(beatTimer);
+      beatTimer = null;
     }
     if (startSession._hudDimTimer) {
       clearTimeout(startSession._hudDimTimer);
