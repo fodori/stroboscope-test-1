@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const APP_VERSION = "0.7.0";
+  const APP_VERSION = "0.8.0";
   const STORAGE_KEY = "stroboscope-custom-v1";
   const BASE_HZ = 0.2;
 
@@ -285,17 +285,53 @@
   function clearCircles() {
     clearOffTimer("left");
     clearOffTimer("right");
-    els.circleLeft.classList.remove("on");
-    els.circleRight.classList.remove("on");
+    for (const el of [els.circleLeft, els.circleRight]) {
+      el.style.animation = "none";
+      el.classList.remove("on");
+    }
   }
 
   /**
-   * Class on/off only. fadeMs 0 = instant.
-   * Otherwise CSS transition on opacity does the fade in the browser.
+   * One CSS keyframe wave for the whole cycle: black → white → black.
+   * Rebuilt when duty changes. The browser plays it; JS only restarts it.
    */
-  function flashEye(key, el, onMs, fadeMs) {
+  function installWaveKeyframes(duty) {
+    const rise = Math.min(0.9, Math.max(0.05, duty));
+    const frames = [];
+    const steps = 24;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const opacity =
+        t <= rise
+          ? Math.sin((t / rise) * (Math.PI / 2))
+          : Math.cos(((t - rise) / (1 - rise)) * (Math.PI / 2));
+      frames.push(
+        `${(t * 100).toFixed(2)}%{opacity:${opacity.toFixed(4)}}`
+      );
+    }
+    let style = document.getElementById("eye-wave-style");
+    if (!style) {
+      style = document.createElement("style");
+      style.id = "eye-wave-style";
+      document.head.appendChild(style);
+    }
+    style.textContent = `@keyframes eye-wave{${frames.join("")}}`;
+  }
+
+  /**
+   * Sharp: class on/off, no transition.
+   * Fade: restart the CSS wave every beat (full fade in and full fade out).
+   */
+  function flashEye(key, el, onMs, periodMs, useFade) {
     clearOffTimer(key);
-    el.style.setProperty("--fade-ms", `${fadeMs}ms`);
+    if (useFade) {
+      el.classList.remove("on");
+      el.style.animation = "none";
+      void el.offsetWidth;
+      el.style.animation = `eye-wave ${Math.max(32, periodMs)}ms linear 1 forwards`;
+      return;
+    }
+    el.style.animation = "none";
     el.classList.add("on");
     offTimers[key] = setTimeout(() => {
       offTimers[key] = null;
@@ -365,7 +401,9 @@
 
     const totalSec = settings.durationMin * 60;
     const duty = Math.min(0.9, Math.max(0.05, settings.duty / 100));
+    const useFade = settings.edge === "fade";
     const alternate = settings.mode === "alternate";
+    if (useFade) installWaveKeyframes(duty);
     const startedAt = performance.now();
     let altSide = 0;
 
@@ -389,21 +427,17 @@
       const stepMs = alternate ? periodMs / 2 : periodMs;
       // On-time shorter than the gap before THIS eye flashes again
       const onMs = Math.max(16, Math.min(periodMs * duty, periodMs - 20));
-      const fadeMs =
-        settings.edge === "fade"
-          ? Math.max(16, Math.min(onMs, Math.max(16, periodMs - onMs)))
-          : 0;
 
       // Next beat is armed before the flash so work time is not added to the gap.
       beatTimer = setTimeout(onBeat, stepMs);
 
       if (alternate) {
-        if (altSide === 0) flashEye("left", els.circleLeft, onMs, fadeMs);
-        else flashEye("right", els.circleRight, onMs, fadeMs);
+        if (altSide === 0) flashEye("left", els.circleLeft, onMs, periodMs, useFade);
+        else flashEye("right", els.circleRight, onMs, periodMs, useFade);
         altSide ^= 1;
       } else {
-        flashEye("left", els.circleLeft, onMs, fadeMs);
-        flashEye("right", els.circleRight, onMs, fadeMs);
+        flashEye("left", els.circleLeft, onMs, periodMs, useFade);
+        flashEye("right", els.circleRight, onMs, periodMs, useFade);
       }
 
       els.hudPhase.textContent = phaseName(elapsedSec, settings);
