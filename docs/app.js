@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const APP_VERSION = "0.8.0";
+  const APP_VERSION = "0.9.0";
   const STORAGE_KEY = "stroboscope-custom-v1";
   const BASE_HZ = 0.2;
 
@@ -109,6 +109,8 @@
   let sessionRunning = false;
   /** @type {Record<string, number | null>} */
   const offTimers = { left: null, right: null };
+  /** @type {Record<string, Animation | null>} */
+  const waveAnims = { left: null, right: null };
 
   /** @type {ReturnType<typeof defaultSettings>} */
   let draft = loadCustom() || defaultSettings();
@@ -282,56 +284,67 @@
     }
   }
 
+  function cancelWave(key) {
+    const anim = waveAnims[key];
+    if (!anim) return;
+    try {
+      anim.cancel();
+    } catch {
+      /* ignore */
+    }
+    waveAnims[key] = null;
+  }
+
   function clearCircles() {
     clearOffTimer("left");
     clearOffTimer("right");
+    cancelWave("left");
+    cancelWave("right");
     for (const el of [els.circleLeft, els.circleRight]) {
-      el.style.animation = "none";
+      el.style.removeProperty("animation");
       el.classList.remove("on");
     }
   }
 
   /**
-   * One CSS keyframe wave for the whole cycle: black → white → black.
-   * Rebuilt when duty changes. The browser plays it; JS only restarts it.
+   * Sine lobe over the flash-ratio window, then black for the rest of the cycle.
+   * 0 → 1 → 0, no hard edge. Built once per session; the browser plays it.
    */
-  function installWaveKeyframes(duty) {
-    const rise = Math.min(0.9, Math.max(0.05, duty));
+  function buildSineFrames(duty) {
+    const width = Math.min(0.9, Math.max(0.05, duty));
     const frames = [];
-    const steps = 24;
+    const steps = 32;
     for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      const opacity =
-        t <= rise
-          ? Math.sin((t / rise) * (Math.PI / 2))
-          : Math.cos(((t - rise) / (1 - rise)) * (Math.PI / 2));
-      frames.push(
-        `${(t * 100).toFixed(2)}%{opacity:${opacity.toFixed(4)}}`
-      );
+      const u = i / steps;
+      frames.push({
+        opacity: Math.sin(u * Math.PI),
+        offset: u * width,
+      });
     }
-    let style = document.getElementById("eye-wave-style");
-    if (!style) {
-      style = document.createElement("style");
-      style.id = "eye-wave-style";
-      document.head.appendChild(style);
-    }
-    style.textContent = `@keyframes eye-wave{${frames.join("")}}`;
+    frames.push({ opacity: 0, offset: 1 });
+    return frames;
   }
 
   /**
-   * Sharp: class on/off, no transition.
-   * Fade: restart the CSS wave every beat (full fade in and full fade out).
+   * Sharp: class on/off.
+   * Fade: a new browser animation every beat (CSS name-restart only ran once).
    */
-  function flashEye(key, el, onMs, periodMs, useFade) {
+  function flashEye(key, el, onMs, periodMs, useFade, sineFrames) {
     clearOffTimer(key);
     if (useFade) {
       el.classList.remove("on");
-      el.style.animation = "none";
-      void el.offsetWidth;
-      el.style.animation = `eye-wave ${Math.max(32, periodMs)}ms linear 1 forwards`;
+      el.style.removeProperty("animation");
+      cancelWave(key);
+      waveAnims[key] = el.animate(sineFrames, {
+        duration: Math.max(32, periodMs),
+        iterations: 1,
+        easing: "linear",
+        fill: "none",
+      });
       return;
     }
-    el.style.animation = "none";
+    el.style.removeProperty("animation");
+    cancelWave(key);
     el.classList.add("on");
     offTimers[key] = setTimeout(() => {
       offTimers[key] = null;
@@ -403,7 +416,7 @@
     const duty = Math.min(0.9, Math.max(0.05, settings.duty / 100));
     const useFade = settings.edge === "fade";
     const alternate = settings.mode === "alternate";
-    if (useFade) installWaveKeyframes(duty);
+    const sineFrames = useFade ? buildSineFrames(duty) : null;
     const startedAt = performance.now();
     let altSide = 0;
 
@@ -432,12 +445,12 @@
       beatTimer = setTimeout(onBeat, stepMs);
 
       if (alternate) {
-        if (altSide === 0) flashEye("left", els.circleLeft, onMs, periodMs, useFade);
-        else flashEye("right", els.circleRight, onMs, periodMs, useFade);
+        if (altSide === 0) flashEye("left", els.circleLeft, onMs, periodMs, useFade, sineFrames);
+        else flashEye("right", els.circleRight, onMs, periodMs, useFade, sineFrames);
         altSide ^= 1;
       } else {
-        flashEye("left", els.circleLeft, onMs, periodMs, useFade);
-        flashEye("right", els.circleRight, onMs, periodMs, useFade);
+        flashEye("left", els.circleLeft, onMs, periodMs, useFade, sineFrames);
+        flashEye("right", els.circleRight, onMs, periodMs, useFade, sineFrames);
       }
 
       els.hudPhase.textContent = phaseName(elapsedSec, settings);
