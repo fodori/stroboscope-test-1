@@ -293,6 +293,11 @@ body {
   opacity: 1;
 }
 
+/* Fixed CSS transition. Duration is never changed from JS, so every toggle fades. */
+.screen-session.edge-fade .eye-circle {
+  transition: opacity 500ms linear;
+}
+
 .session-hud {
   position: absolute;
   top: calc(8px + var(--safe-top));

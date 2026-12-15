@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const APP_VERSION = "0.6.0";
+  const APP_VERSION = "0.10.0";
   const STORAGE_KEY = "stroboscope-custom-v1";
   const BASE_HZ = 0.2;
 
@@ -18,6 +18,7 @@
         rampUpSec: 60,
         rampDownSec: 60,
         countdownSec: 10,
+        edge: "sharp",
       },
     },
     {
@@ -32,6 +33,7 @@
         rampUpSec: 45,
         rampDownSec: 45,
         countdownSec: 10,
+        edge: "sharp",
       },
     },
     {
@@ -46,6 +48,7 @@
         rampUpSec: 90,
         rampDownSec: 90,
         countdownSec: 15,
+        edge: "sharp",
       },
     },
     {
@@ -64,6 +67,7 @@
     rampUpSec: 60,
     rampDownSec: 60,
     countdownSec: 10,
+    edge: "sharp",
   });
 
   const $ = (id) => document.getElementById(id);
@@ -133,6 +137,9 @@
       rampUpSec: Number(els.rampUp.value),
       rampDownSec: Number(els.rampDown.value),
       countdownSec: Number(els.countdownSelect.value),
+      edge: document.querySelector('input[name="edge"]:checked')?.value === "fade"
+        ? "fade"
+        : "sharp",
     };
   }
 
@@ -147,6 +154,10 @@
       `input[name="mode"][value="${settings.mode}"]`
     );
     if (modeRadio) modeRadio.checked = true;
+    const edgeRadio = document.querySelector(
+      `input[name="edge"][value="${settings.edge === "fade" ? "fade" : "sharp"}"]`
+    );
+    if (edgeRadio) edgeRadio.checked = true;
     updateLabels();
   }
 
@@ -274,6 +285,7 @@
   function clearCircles() {
     clearOffTimer("left");
     clearOffTimer("right");
+    els.session.classList.remove("edge-fade");
     els.circleLeft.classList.remove("on");
     els.circleRight.classList.remove("on");
   }
@@ -349,6 +361,38 @@
     requestWakeLock();
 
     const totalSec = settings.durationMin * 60;
+
+    if (settings.edge === "fade") {
+      // CSS transition stays 500ms for the whole session. JS only toggles .on.
+      els.session.classList.add("edge-fade");
+      const fadeMs = 500;
+      const startedAt = performance.now();
+
+      const hudDimTimer = setTimeout(() => {
+        els.hud.classList.add("dimmed");
+        els.tapHint.classList.add("dimmed");
+      }, 4000);
+
+      const cycle = () => {
+        if (!sessionRunning) return;
+        const elapsedSec = (performance.now() - startedAt) / 1000;
+        if (elapsedSec >= totalSec) {
+          finishSession();
+          return;
+        }
+        flashEye("left", els.circleLeft, fadeMs);
+        flashEye("right", els.circleRight, fadeMs);
+        els.hudPhase.textContent = "Fade";
+        els.hudHz.textContent = "0.5s + 0.5s";
+        els.hudTime.textContent = formatTime(totalSec - elapsedSec);
+        beatTimer = setTimeout(cycle, fadeMs * 2);
+      };
+
+      cycle();
+      startSession._hudDimTimer = hudDimTimer;
+      return;
+    }
+
     const duty = Math.min(0.9, Math.max(0.05, settings.duty / 100));
     const alternate = settings.mode === "alternate";
     const startedAt = performance.now();
@@ -465,7 +509,7 @@
     });
     els.duration.addEventListener("change", markCustomDirty);
     els.countdownSelect.addEventListener("change", markCustomDirty);
-    document.querySelectorAll('input[name="mode"]').forEach((el) => {
+    document.querySelectorAll('input[name="mode"], input[name="edge"]').forEach((el) => {
       el.addEventListener("change", markCustomDirty);
     });
   }

@@ -11,7 +11,7 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icons/icon-180.png" />
   <title>Stroboscope</title>
-  <link rel="stylesheet" href="styles.css?v=0.6.0" />
+  <link rel="stylesheet" href="styles.css?v=0.10.0" />
 </head>
 <body>
   <div id="app">
@@ -20,7 +20,7 @@
       <header class="header">
         <div class="header-row">
           <h1>Stroboscope</h1>
-          <span class="app-version" id="app-version">v0.6.0</span>
+          <span class="app-version" id="app-version">v0.10.0</span>
         </div>
         <p class="subtitle">Experimental meditation light stimulus</p>
       </header>
@@ -45,8 +45,20 @@
         <label class="field">
           <span>Flash ratio <strong id="label-duty">40%</strong></span>
           <input type="range" id="input-duty" min="5" max="90" step="5" value="40" />
-          <small>Higher = longer white, shorter black. Hard on/off, no fade.</small>
+          <small>Higher = longer white, shorter black. Used by Sharp.</small>
         </label>
+
+        <fieldset class="field field-mode">
+          <legend>Edge</legend>
+          <label class="radio">
+            <input type="radio" name="edge" value="sharp" checked />
+            <span>Sharp (instant black ↔ white)</span>
+          </label>
+          <label class="radio">
+            <input type="radio" name="edge" value="fade" />
+            <span>Fade (0.5s to white, 0.5s to black, every cycle)</span>
+          </label>
+        </fieldset>
 
         <fieldset class="field field-mode">
           <legend>Mode</legend>
@@ -96,7 +108,7 @@
         <button type="button" class="btn btn-ghost" id="btn-install" hidden>Install (PWA)</button>
       </div>
 
-      <p class="version-footer">Version <span id="app-version-footer">0.6.0</span></p>
+      <p class="version-footer">Version <span id="app-version-footer">0.10.0</span></p>
     </section>
 
     <!-- COUNTDOWN -->
@@ -129,6 +141,6 @@
     </section>
   </div>
 
-  <script src="app.js?v=0.6.0" defer></script>
+  <script src="app.js?v=0.10.0" defer></script>
 </body>
 </html>
