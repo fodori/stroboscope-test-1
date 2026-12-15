@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const APP_VERSION = "0.4.0";
+  const APP_VERSION = "0.5.0";
   const STORAGE_KEY = "stroboscope-custom-v1";
   const BASE_HZ = 0.2;
 
@@ -101,15 +101,8 @@
   let deferredInstallPrompt = null;
   let countdownTimer = null;
   let wakeLock = null;
-  let controlTimer = null;
+  let rafId = null;
   let sessionRunning = false;
-  /** @type {Animation | null} */
-  let leftAnim = null;
-  /** @type {Animation | null} */
-  let rightAnim = null;
-
-  // 1 Hz reference period; actual Hz = playbackRate (browser clock, compositor)
-  const BASE_PERIOD_MS = 1000;
 
   /** @type {ReturnType<typeof defaultSettings>} */
   let draft = loadCustom() || defaultSettings();
@@ -270,91 +263,25 @@
   }
 
   function clearCircles() {
-    els.circleLeft.style.opacity = "0";
-    els.circleRight.style.opacity = "0";
+    stopPulse(els.circleLeft);
+    stopPulse(els.circleRight);
   }
 
-  function releaseCircleOpacity() {
-    // Let WAAPI own opacity (inline style would fight the animation)
-    els.circleLeft.style.removeProperty("opacity");
-    els.circleRight.style.removeProperty("opacity");
-  }
-
-  function cancelFlashAnimations() {
-    if (leftAnim) {
-      try {
-        leftAnim.cancel();
-      } catch {
-        /* ignore */
-      }
-      leftAnim = null;
-    }
-    if (rightAnim) {
-      try {
-        rightAnim.cancel();
-      } catch {
-        /* ignore */
-      }
-      rightAnim = null;
-    }
-    // Cancel any leftover element animations
-    for (const el of [els.circleLeft, els.circleRight]) {
-      try {
-        for (const a of el.getAnimations()) a.cancel();
-      } catch {
-        /* ignore */
-      }
-    }
+  function stopPulse(el) {
+    el.classList.remove("is-pulsing");
+    el.style.removeProperty("--pulse-duration");
   }
 
   /**
-   * Sine-arch pulse over duty, then black.
-   * phaseShift 0.5 = alternate eye (same timing block ⇒ hard L/R lock).
+   * Trigger one CSS fade pulse. Browser paints the fade; JS only starts it.
+   * Restart = remove class → reflow → add class (reliable on iOS/Android).
    */
-  function buildPulseKeyframes(duty, phaseShift) {
-    const frames = [];
-    const steps = 60;
-    for (let i = 0; i <= steps; i++) {
-      const offset = i / steps;
-      const cyclePos = (offset + phaseShift) % 1;
-      const opacity =
-        cyclePos < duty ? Math.sin((cyclePos / duty) * Math.PI) : 0;
-      frames.push({ opacity, offset });
-    }
-    return frames;
-  }
-
-  /**
-   * Browser-driven flash clock:
-   * duration = 1000ms (= 1 Hz). playbackRate = target Hz.
-   * Opacity is animated by the browser engine (compositor) — JS never paints flashes.
-   */
-  function startFlashAnimations(duty, alternate, hz) {
-    cancelFlashAnimations();
-    releaseCircleOpacity();
-
-    const timing = {
-      duration: BASE_PERIOD_MS,
-      iterations: Infinity,
-      easing: "linear",
-      fill: "none",
-    };
-
-    leftAnim = els.circleLeft.animate(buildPulseKeyframes(duty, 0), timing);
-    rightAnim = els.circleRight.animate(
-      buildPulseKeyframes(duty, alternate ? 0.5 : 0),
-      timing
-    );
-
-    const rate = Math.max(0.01, hz);
-    leftAnim.playbackRate = rate;
-    rightAnim.playbackRate = rate;
-  }
-
-  function setFlashRate(hz) {
-    const rate = Math.max(0.01, hz);
-    if (leftAnim) leftAnim.playbackRate = rate;
-    if (rightAnim) rightAnim.playbackRate = rate;
+  function triggerPulse(el, durationMs) {
+    el.style.setProperty("--pulse-duration", `${Math.max(16, durationMs)}ms`);
+    el.classList.remove("is-pulsing");
+    // Force reflow so the next animation run always restarts
+    void el.offsetWidth;
+    el.classList.add("is-pulsing");
   }
 
   /**
@@ -397,9 +324,16 @@
     return "Done";
   }
 
+  /**
+   * Interval metronome (not absolute wall-clock flash slots):
+   * - Each flash schedules the next after periodMs = 1000/hz
+   * - Never skip a beat; never burst catch-up doubles
+   * - If late: re-anchor so spacing stays even from "now"
+   * Sync: both eyes on every beat. Alternate: L/R on alternating half-beats
+   *   (each eye still gets `hz` pulses/sec).
+   */
   function startSession(settings) {
     sessionRunning = true;
-    cancelFlashAnimations();
     clearCircles();
     showScreen("session");
     els.hud.classList.remove("dimmed");
@@ -408,26 +342,42 @@
     requestWakeLock();
 
     const totalSec = settings.durationMin * 60;
-    const up = Math.min(Math.max(0, settings.rampUpSec), totalSec / 2);
-    const down = Math.min(Math.max(0, settings.rampDownSec), totalSec / 2);
-    const holdEnd = totalSec - down;
-    const duty = settings.duty / 100;
+    const duty = Math.min(0.9, Math.max(0.05, settings.duty / 100));
     const alternate = settings.mode === "alternate";
     const startedAt = performance.now();
     let lastHudAt = 0;
-    let lastRate = -1;
 
-    startFlashAnimations(duty, alternate, hzAt(0, settings));
+    // Beat clock: equal spacing between consecutive beats
+    let nextBeatAt = startedAt;
+    let altToggle = false; // alternate mode: false=left, true=right
 
     const hudDimTimer = setTimeout(() => {
       els.hud.classList.add("dimmed");
       els.tapHint.classList.add("dimmed");
     }, 4000);
 
-    const scheduleControl = () => {
+    const fireBeat = (hz) => {
+      // Full cycle period for one eye at this Hz
+      const periodMs = 1000 / Math.max(0.01, hz);
+      // Visible pulse length (smooth up/down via CSS keyframes)
+      const pulseMs = Math.max(16, periodMs * duty);
+
+      if (!alternate) {
+        triggerPulse(els.circleLeft, pulseMs);
+        triggerPulse(els.circleRight, pulseMs);
+        return periodMs;
+      }
+
+      // Half-period metronome: L, R, L, R... → each eye flashes at `hz`
+      if (!altToggle) triggerPulse(els.circleLeft, pulseMs);
+      else triggerPulse(els.circleRight, pulseMs);
+      altToggle = !altToggle;
+      return periodMs / 2;
+    };
+
+    const tick = (now) => {
       if (!sessionRunning) return;
 
-      const now = performance.now();
       const elapsedSec = (now - startedAt) / 1000;
       if (elapsedSec >= totalSec) {
         finishSession();
@@ -435,10 +385,16 @@
       }
 
       const hz = hzAt(elapsedSec, settings);
-      // Only touch playbackRate when it actually changes (hold = rock-solid)
-      if (Math.abs(hz - lastRate) >= 0.0005) {
-        setFlashRate(hz);
-        lastRate = hz;
+
+      // Fire at most one beat per frame — keeps spacing even, no catch-up burst
+      if (now >= nextBeatAt) {
+        const stepMs = fireBeat(hz);
+        nextBeatAt += stepMs;
+
+        // Late? Do not skip and do not dump multiple flashes — re-anchor.
+        if (nextBeatAt < now) {
+          nextBeatAt = now + stepMs;
+        }
       }
 
       if (now - lastHudAt > 250) {
@@ -448,31 +404,23 @@
         els.hudTime.textContent = formatTime(totalSec - elapsedSec);
       }
 
-      // Ramp: update rate ~20 Hz. Hold: rare wakeups — flashes are 100% CSS/WAAPI.
-      let delayMs;
-      if (elapsedSec < up || elapsedSec >= holdEnd) {
-        delayMs = 50;
-      } else {
-        delayMs = Math.min(500, Math.max(100, (holdEnd - elapsedSec) * 1000));
-      }
-      controlTimer = setTimeout(scheduleControl, delayMs);
+      rafId = requestAnimationFrame(tick);
     };
 
-    scheduleControl();
+    rafId = requestAnimationFrame(tick);
     startSession._hudDimTimer = hudDimTimer;
   }
 
   function stopEngine() {
     sessionRunning = false;
-    if (controlTimer != null) {
-      clearTimeout(controlTimer);
-      controlTimer = null;
+    if (rafId != null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
     }
     if (startSession._hudDimTimer) {
       clearTimeout(startSession._hudDimTimer);
       startSession._hudDimTimer = null;
     }
-    cancelFlashAnimations();
     clearCircles();
     releaseWakeLock();
   }
