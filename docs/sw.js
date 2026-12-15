@@ -1,9 +1,9 @@
-const CACHE = "stroboscope-v0.9.0";
+const CACHE = "stroboscope-v0.6.0";
 const ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=0.9.0",
-  "./app.js?v=0.9.0",
+  "./styles.css?v=0.6.0",
+  "./app.js?v=0.6.0",
   "./styles.css",
   "./app.js",
   "./manifest.webmanifest",

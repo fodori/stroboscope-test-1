@@ -287,7 +287,6 @@ body {
   background: #ffffff;
   opacity: 0;
   transition: none;
-  animation: none;
 }
 
 .eye-circle.on {

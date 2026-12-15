@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const APP_VERSION = "0.9.0";
+  const APP_VERSION = "0.6.0";
   const STORAGE_KEY = "stroboscope-custom-v1";
   const BASE_HZ = 0.2;
 
@@ -18,7 +18,6 @@
         rampUpSec: 60,
         rampDownSec: 60,
         countdownSec: 10,
-        edge: "sharp",
       },
     },
     {
@@ -33,7 +32,6 @@
         rampUpSec: 45,
         rampDownSec: 45,
         countdownSec: 10,
-        edge: "sharp",
       },
     },
     {
@@ -48,7 +46,6 @@
         rampUpSec: 90,
         rampDownSec: 90,
         countdownSec: 15,
-        edge: "sharp",
       },
     },
     {
@@ -67,7 +64,6 @@
     rampUpSec: 60,
     rampDownSec: 60,
     countdownSec: 10,
-    edge: "sharp",
   });
 
   const $ = (id) => document.getElementById(id);
@@ -109,8 +105,6 @@
   let sessionRunning = false;
   /** @type {Record<string, number | null>} */
   const offTimers = { left: null, right: null };
-  /** @type {Record<string, Animation | null>} */
-  const waveAnims = { left: null, right: null };
 
   /** @type {ReturnType<typeof defaultSettings>} */
   let draft = loadCustom() || defaultSettings();
@@ -139,9 +133,6 @@
       rampUpSec: Number(els.rampUp.value),
       rampDownSec: Number(els.rampDown.value),
       countdownSec: Number(els.countdownSelect.value),
-      edge: document.querySelector('input[name="edge"]:checked')?.value === "fade"
-        ? "fade"
-        : "sharp",
     };
   }
 
@@ -156,10 +147,6 @@
       `input[name="mode"][value="${settings.mode}"]`
     );
     if (modeRadio) modeRadio.checked = true;
-    const edgeRadio = document.querySelector(
-      `input[name="edge"][value="${settings.edge === "fade" ? "fade" : "sharp"}"]`
-    );
-    if (edgeRadio) edgeRadio.checked = true;
     updateLabels();
   }
 
@@ -284,67 +271,16 @@
     }
   }
 
-  function cancelWave(key) {
-    const anim = waveAnims[key];
-    if (!anim) return;
-    try {
-      anim.cancel();
-    } catch {
-      /* ignore */
-    }
-    waveAnims[key] = null;
-  }
-
   function clearCircles() {
     clearOffTimer("left");
     clearOffTimer("right");
-    cancelWave("left");
-    cancelWave("right");
-    for (const el of [els.circleLeft, els.circleRight]) {
-      el.style.removeProperty("animation");
-      el.classList.remove("on");
-    }
+    els.circleLeft.classList.remove("on");
+    els.circleRight.classList.remove("on");
   }
 
-  /**
-   * Sine lobe over the flash-ratio window, then black for the rest of the cycle.
-   * 0 → 1 → 0, no hard edge. Built once per session; the browser plays it.
-   */
-  function buildSineFrames(duty) {
-    const width = Math.min(0.9, Math.max(0.05, duty));
-    const frames = [];
-    const steps = 32;
-    for (let i = 0; i <= steps; i++) {
-      const u = i / steps;
-      frames.push({
-        opacity: Math.sin(u * Math.PI),
-        offset: u * width,
-      });
-    }
-    frames.push({ opacity: 0, offset: 1 });
-    return frames;
-  }
-
-  /**
-   * Sharp: class on/off.
-   * Fade: a new browser animation every beat (CSS name-restart only ran once).
-   */
-  function flashEye(key, el, onMs, periodMs, useFade, sineFrames) {
+  /** Hard white for onMs, then hard black. No fade. One off-timer per eye. */
+  function flashEye(key, el, onMs) {
     clearOffTimer(key);
-    if (useFade) {
-      el.classList.remove("on");
-      el.style.removeProperty("animation");
-      cancelWave(key);
-      waveAnims[key] = el.animate(sineFrames, {
-        duration: Math.max(32, periodMs),
-        iterations: 1,
-        easing: "linear",
-        fill: "none",
-      });
-      return;
-    }
-    el.style.removeProperty("animation");
-    cancelWave(key);
     el.classList.add("on");
     offTimers[key] = setTimeout(() => {
       offTimers[key] = null;
@@ -414,9 +350,7 @@
 
     const totalSec = settings.durationMin * 60;
     const duty = Math.min(0.9, Math.max(0.05, settings.duty / 100));
-    const useFade = settings.edge === "fade";
     const alternate = settings.mode === "alternate";
-    const sineFrames = useFade ? buildSineFrames(duty) : null;
     const startedAt = performance.now();
     let altSide = 0;
 
@@ -445,12 +379,12 @@
       beatTimer = setTimeout(onBeat, stepMs);
 
       if (alternate) {
-        if (altSide === 0) flashEye("left", els.circleLeft, onMs, periodMs, useFade, sineFrames);
-        else flashEye("right", els.circleRight, onMs, periodMs, useFade, sineFrames);
+        if (altSide === 0) flashEye("left", els.circleLeft, onMs);
+        else flashEye("right", els.circleRight, onMs);
         altSide ^= 1;
       } else {
-        flashEye("left", els.circleLeft, onMs, periodMs, useFade, sineFrames);
-        flashEye("right", els.circleRight, onMs, periodMs, useFade, sineFrames);
+        flashEye("left", els.circleLeft, onMs);
+        flashEye("right", els.circleRight, onMs);
       }
 
       els.hudPhase.textContent = phaseName(elapsedSec, settings);
@@ -531,7 +465,7 @@
     });
     els.duration.addEventListener("change", markCustomDirty);
     els.countdownSelect.addEventListener("change", markCustomDirty);
-    document.querySelectorAll('input[name="mode"], input[name="edge"]').forEach((el) => {
+    document.querySelectorAll('input[name="mode"]').forEach((el) => {
       el.addEventListener("change", markCustomDirty);
     });
   }
