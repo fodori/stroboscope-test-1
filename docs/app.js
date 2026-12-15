@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const APP_VERSION = "0.6.0";
+  const APP_VERSION = "0.7.0";
   const STORAGE_KEY = "stroboscope-custom-v1";
   const BASE_HZ = 0.2;
 
@@ -18,6 +18,7 @@
         rampUpSec: 60,
         rampDownSec: 60,
         countdownSec: 10,
+        edge: "sharp",
       },
     },
     {
@@ -32,6 +33,7 @@
         rampUpSec: 45,
         rampDownSec: 45,
         countdownSec: 10,
+        edge: "sharp",
       },
     },
     {
@@ -46,6 +48,7 @@
         rampUpSec: 90,
         rampDownSec: 90,
         countdownSec: 15,
+        edge: "sharp",
       },
     },
     {
@@ -64,6 +67,7 @@
     rampUpSec: 60,
     rampDownSec: 60,
     countdownSec: 10,
+    edge: "sharp",
   });
 
   const $ = (id) => document.getElementById(id);
@@ -133,6 +137,9 @@
       rampUpSec: Number(els.rampUp.value),
       rampDownSec: Number(els.rampDown.value),
       countdownSec: Number(els.countdownSelect.value),
+      edge: document.querySelector('input[name="edge"]:checked')?.value === "fade"
+        ? "fade"
+        : "sharp",
     };
   }
 
@@ -147,6 +154,10 @@
       `input[name="mode"][value="${settings.mode}"]`
     );
     if (modeRadio) modeRadio.checked = true;
+    const edgeRadio = document.querySelector(
+      `input[name="edge"][value="${settings.edge === "fade" ? "fade" : "sharp"}"]`
+    );
+    if (edgeRadio) edgeRadio.checked = true;
     updateLabels();
   }
 
@@ -278,9 +289,13 @@
     els.circleRight.classList.remove("on");
   }
 
-  /** Hard white for onMs, then hard black. No fade. One off-timer per eye. */
-  function flashEye(key, el, onMs) {
+  /**
+   * Class on/off only. fadeMs 0 = instant.
+   * Otherwise CSS transition on opacity does the fade in the browser.
+   */
+  function flashEye(key, el, onMs, fadeMs) {
     clearOffTimer(key);
+    el.style.setProperty("--fade-ms", `${fadeMs}ms`);
     el.classList.add("on");
     offTimers[key] = setTimeout(() => {
       offTimers[key] = null;
@@ -374,17 +389,21 @@
       const stepMs = alternate ? periodMs / 2 : periodMs;
       // On-time shorter than the gap before THIS eye flashes again
       const onMs = Math.max(16, Math.min(periodMs * duty, periodMs - 20));
+      const fadeMs =
+        settings.edge === "fade"
+          ? Math.max(16, Math.min(onMs, Math.max(16, periodMs - onMs)))
+          : 0;
 
       // Next beat is armed before the flash so work time is not added to the gap.
       beatTimer = setTimeout(onBeat, stepMs);
 
       if (alternate) {
-        if (altSide === 0) flashEye("left", els.circleLeft, onMs);
-        else flashEye("right", els.circleRight, onMs);
+        if (altSide === 0) flashEye("left", els.circleLeft, onMs, fadeMs);
+        else flashEye("right", els.circleRight, onMs, fadeMs);
         altSide ^= 1;
       } else {
-        flashEye("left", els.circleLeft, onMs);
-        flashEye("right", els.circleRight, onMs);
+        flashEye("left", els.circleLeft, onMs, fadeMs);
+        flashEye("right", els.circleRight, onMs, fadeMs);
       }
 
       els.hudPhase.textContent = phaseName(elapsedSec, settings);
@@ -465,7 +484,7 @@
     });
     els.duration.addEventListener("change", markCustomDirty);
     els.countdownSelect.addEventListener("change", markCustomDirty);
-    document.querySelectorAll('input[name="mode"]').forEach((el) => {
+    document.querySelectorAll('input[name="mode"], input[name="edge"]').forEach((el) => {
       el.addEventListener("change", markCustomDirty);
     });
   }

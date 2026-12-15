@@ -286,7 +286,8 @@ body {
   border-radius: 50%;
   background: #ffffff;
   opacity: 0;
-  transition: none;
+  /* Browser interpolates opacity. 0ms = sharp. */
+  transition: opacity var(--fade-ms, 0ms) linear;
 }
 
 .eye-circle.on {
