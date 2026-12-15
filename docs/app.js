@@ -100,10 +100,15 @@
   let deferredInstallPrompt = null;
   let countdownTimer = null;
   let wakeLock = null;
-  let rafId = null;
+  let controlTimer = null;
   let sessionRunning = false;
-  let lastLeftBright = -1;
-  let lastRightBright = -1;
+  /** @type {Animation | null} */
+  let leftAnim = null;
+  /** @type {Animation | null} */
+  let rightAnim = null;
+
+  // 1 Hz reference period; actual Hz = playbackRate (browser clock, compositor)
+  const BASE_PERIOD_MS = 1000;
 
   /** @type {ReturnType<typeof defaultSettings>} */
   let draft = loadCustom() || defaultSettings();
@@ -263,36 +268,92 @@
     }
   }
 
-  function setBrightness(left, right) {
-    // Quantize to ~0.001 to skip redundant style writes
-    const l = Math.round(left * 1000) / 1000;
-    const r = Math.round(right * 1000) / 1000;
-    if (l !== lastLeftBright) {
-      lastLeftBright = l;
-      els.circleLeft.style.opacity = String(l);
-    }
-    if (r !== lastRightBright) {
-      lastRightBright = r;
-      els.circleRight.style.opacity = String(r);
-    }
+  function clearCircles() {
+    els.circleLeft.style.opacity = "0";
+    els.circleRight.style.opacity = "0";
   }
 
-  function clearCircles() {
-    setBrightness(0, 0);
+  function releaseCircleOpacity() {
+    // Let WAAPI own opacity (inline style would fight the animation)
+    els.circleLeft.style.removeProperty("opacity");
+    els.circleRight.style.removeProperty("opacity");
+  }
+
+  function cancelFlashAnimations() {
+    if (leftAnim) {
+      try {
+        leftAnim.cancel();
+      } catch {
+        /* ignore */
+      }
+      leftAnim = null;
+    }
+    if (rightAnim) {
+      try {
+        rightAnim.cancel();
+      } catch {
+        /* ignore */
+      }
+      rightAnim = null;
+    }
+    // Cancel any leftover element animations
+    for (const el of [els.circleLeft, els.circleRight]) {
+      try {
+        for (const a of el.getAnimations()) a.cancel();
+      } catch {
+        /* ignore */
+      }
+    }
   }
 
   /**
-   * Smooth flash envelope: sine arch over the duty window (0→1→0), then black.
-   * Fade speed follows frequency automatically (shorter period ⇒ faster fade).
+   * Sine-arch pulse over duty, then black.
+   * phaseShift 0.5 = alternate eye (same timing block ⇒ hard L/R lock).
    */
-  function pulseBrightness(cyclePos, duty) {
-    if (duty <= 0) return 0;
-    if (cyclePos >= duty) return 0;
-    return Math.sin((cyclePos / duty) * Math.PI);
+  function buildPulseKeyframes(duty, phaseShift) {
+    const frames = [];
+    const steps = 60;
+    for (let i = 0; i <= steps; i++) {
+      const offset = i / steps;
+      const cyclePos = (offset + phaseShift) % 1;
+      const opacity =
+        cyclePos < duty ? Math.sin((cyclePos / duty) * Math.PI) : 0;
+      frames.push({ opacity, offset });
+    }
+    return frames;
   }
 
-  function frac(x) {
-    return x - Math.floor(x);
+  /**
+   * Browser-driven flash clock:
+   * duration = 1000ms (= 1 Hz). playbackRate = target Hz.
+   * Opacity is animated by the browser engine (compositor) — JS never paints flashes.
+   */
+  function startFlashAnimations(duty, alternate, hz) {
+    cancelFlashAnimations();
+    releaseCircleOpacity();
+
+    const timing = {
+      duration: BASE_PERIOD_MS,
+      iterations: Infinity,
+      easing: "linear",
+      fill: "none",
+    };
+
+    leftAnim = els.circleLeft.animate(buildPulseKeyframes(duty, 0), timing);
+    rightAnim = els.circleRight.animate(
+      buildPulseKeyframes(duty, alternate ? 0.5 : 0),
+      timing
+    );
+
+    const rate = Math.max(0.01, hz);
+    leftAnim.playbackRate = rate;
+    rightAnim.playbackRate = rate;
+  }
+
+  function setFlashRate(hz) {
+    const rate = Math.max(0.01, hz);
+    if (leftAnim) leftAnim.playbackRate = rate;
+    if (rightAnim) rightAnim.playbackRate = rate;
   }
 
   /**
@@ -324,52 +385,6 @@
     return BASE_HZ;
   }
 
-  /**
-   * Exact cycle phase from absolute time (analytic integral of hz schedule).
-   * Avoids frame-dt drift so hold frequency stays accurate to ≪ 0.1 Hz.
-   */
-  function phaseCyclesAt(elapsedSec, settings) {
-    if (elapsedSec <= 0) return 0;
-
-    const totalSec = settings.durationMin * 60;
-    const up = Math.min(Math.max(0, settings.rampUpSec), totalSec / 2);
-    const down = Math.min(Math.max(0, settings.rampDownSec), totalSec / 2);
-    const holdEnd = totalSec - down;
-    const target = settings.hz;
-    const base = BASE_HZ;
-    const t = Math.min(elapsedSec, totalSec);
-
-    let phase = 0;
-
-    // Ramp up [0, up]: hz = base + (target-base)*τ/up
-    if (up > 0) {
-      const dt = Math.min(t, up);
-      phase += base * dt + ((target - base) * dt * dt) / (2 * up);
-    }
-
-    if (t <= up) return phase;
-
-    // Hold [up, holdEnd]: constant target
-    {
-      const dt = Math.min(t, holdEnd) - up;
-      if (dt > 0) phase += target * dt;
-    }
-
-    if (t <= holdEnd) return phase;
-
-    // Ramp down [holdEnd, total]: hz = target + (base-target)*τ/down
-    {
-      const dt = t - holdEnd;
-      if (down > 0) {
-        phase += target * dt + ((base - target) * dt * dt) / (2 * down);
-      } else {
-        phase += base * dt;
-      }
-    }
-
-    return phase;
-  }
-
   function phaseName(elapsedSec, settings) {
     const totalSec = settings.durationMin * 60;
     const up = Math.min(Math.max(0, settings.rampUpSec), totalSec / 2);
@@ -383,8 +398,7 @@
 
   function startSession(settings) {
     sessionRunning = true;
-    lastLeftBright = -1;
-    lastRightBright = -1;
+    cancelFlashAnimations();
     clearCircles();
     showScreen("session");
     els.hud.classList.remove("dimmed");
@@ -393,20 +407,26 @@
     requestWakeLock();
 
     const totalSec = settings.durationMin * 60;
+    const up = Math.min(Math.max(0, settings.rampUpSec), totalSec / 2);
+    const down = Math.min(Math.max(0, settings.rampDownSec), totalSec / 2);
+    const holdEnd = totalSec - down;
     const duty = settings.duty / 100;
     const alternate = settings.mode === "alternate";
     const startedAt = performance.now();
     let lastHudAt = 0;
+    let lastRate = -1;
+
+    startFlashAnimations(duty, alternate, hzAt(0, settings));
 
     const hudDimTimer = setTimeout(() => {
       els.hud.classList.add("dimmed");
       els.tapHint.classList.add("dimmed");
     }, 4000);
 
-    const tick = (now) => {
+    const scheduleControl = () => {
       if (!sessionRunning) return;
 
-      // Absolute timeline from high-res clock (not cumulative dt)
+      const now = performance.now();
       const elapsedSec = (now - startedAt) / 1000;
       if (elapsedSec >= totalSec) {
         finishSession();
@@ -414,42 +434,44 @@
       }
 
       const hz = hzAt(elapsedSec, settings);
-      const cyclePos = frac(phaseCyclesAt(elapsedSec, settings));
-
-      if (alternate) {
-        setBrightness(
-          pulseBrightness(cyclePos, duty),
-          pulseBrightness(frac(cyclePos + 0.5), duty)
-        );
-      } else {
-        const b = pulseBrightness(cyclePos, duty);
-        setBrightness(b, b);
+      // Only touch playbackRate when it actually changes (hold = rock-solid)
+      if (Math.abs(hz - lastRate) >= 0.0005) {
+        setFlashRate(hz);
+        lastRate = hz;
       }
 
-      if (now - lastHudAt > 200) {
+      if (now - lastHudAt > 250) {
         lastHudAt = now;
         els.hudPhase.textContent = phaseName(elapsedSec, settings);
         els.hudHz.textContent = `${formatHz(hz)} Hz`;
         els.hudTime.textContent = formatTime(totalSec - elapsedSec);
       }
 
-      rafId = requestAnimationFrame(tick);
+      // Ramp: update rate ~20 Hz. Hold: rare wakeups — flashes are 100% CSS/WAAPI.
+      let delayMs;
+      if (elapsedSec < up || elapsedSec >= holdEnd) {
+        delayMs = 50;
+      } else {
+        delayMs = Math.min(500, Math.max(100, (holdEnd - elapsedSec) * 1000));
+      }
+      controlTimer = setTimeout(scheduleControl, delayMs);
     };
 
-    rafId = requestAnimationFrame(tick);
+    scheduleControl();
     startSession._hudDimTimer = hudDimTimer;
   }
 
   function stopEngine() {
     sessionRunning = false;
-    if (rafId != null) {
-      cancelAnimationFrame(rafId);
-      rafId = null;
+    if (controlTimer != null) {
+      clearTimeout(controlTimer);
+      controlTimer = null;
     }
     if (startSession._hudDimTimer) {
       clearTimeout(startSession._hudDimTimer);
       startSession._hudDimTimer = null;
     }
+    cancelFlashAnimations();
     clearCircles();
     releaseWakeLock();
   }
