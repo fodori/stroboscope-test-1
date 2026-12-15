@@ -1,4 +1,4 @@
-const CACHE = "stroboscope-v2";
+const CACHE = "stroboscope-v3";
 const ASSETS = [
   "./",
   "./index.html",

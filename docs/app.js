@@ -102,8 +102,8 @@
   let wakeLock = null;
   let rafId = null;
   let sessionRunning = false;
-  let leftOn = false;
-  let rightOn = false;
+  let lastLeftBright = -1;
+  let lastRightBright = -1;
 
   /** @type {ReturnType<typeof defaultSettings>} */
   let draft = loadCustom() || defaultSettings();
@@ -161,8 +161,7 @@
   }
 
   function formatHz(hz) {
-    const rounded = Math.round(hz * 10) / 10;
-    return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+    return (Math.round(hz * 10) / 10).toFixed(1);
   }
 
   function formatTime(sec) {
@@ -264,31 +263,48 @@
     }
   }
 
-  function setCircles(nextLeft, nextRight) {
-    if (nextLeft !== leftOn) {
-      leftOn = nextLeft;
-      els.circleLeft.classList.toggle("on", leftOn);
+  function setBrightness(left, right) {
+    // Quantize to ~0.001 to skip redundant style writes
+    const l = Math.round(left * 1000) / 1000;
+    const r = Math.round(right * 1000) / 1000;
+    if (l !== lastLeftBright) {
+      lastLeftBright = l;
+      els.circleLeft.style.opacity = String(l);
     }
-    if (nextRight !== rightOn) {
-      rightOn = nextRight;
-      els.circleRight.classList.toggle("on", rightOn);
+    if (r !== lastRightBright) {
+      lastRightBright = r;
+      els.circleRight.style.opacity = String(r);
     }
   }
 
   function clearCircles() {
-    setCircles(false, false);
+    setBrightness(0, 0);
   }
 
   /**
-   * Hz over time:
+   * Smooth flash envelope: sine arch over the duty window (0→1→0), then black.
+   * Fade speed follows frequency automatically (shorter period ⇒ faster fade).
+   */
+  function pulseBrightness(cyclePos, duty) {
+    if (duty <= 0) return 0;
+    if (cyclePos >= duty) return 0;
+    return Math.sin((cyclePos / duty) * Math.PI);
+  }
+
+  function frac(x) {
+    return x - Math.floor(x);
+  }
+
+  /**
+   * Instantaneous Hz schedule:
    * ramp-up: BASE (0.2) → target
    * hold: target
    * ramp-down: target → BASE (0.2)
    */
   function hzAt(elapsedSec, settings) {
     const totalSec = settings.durationMin * 60;
-    const up = Math.min(settings.rampUpSec, totalSec / 2);
-    const down = Math.min(settings.rampDownSec, totalSec / 2);
+    const up = Math.min(Math.max(0, settings.rampUpSec), totalSec / 2);
+    const down = Math.min(Math.max(0, settings.rampDownSec), totalSec / 2);
     const holdEnd = totalSec - down;
     const target = settings.hz;
 
@@ -308,10 +324,56 @@
     return BASE_HZ;
   }
 
+  /**
+   * Exact cycle phase from absolute time (analytic integral of hz schedule).
+   * Avoids frame-dt drift so hold frequency stays accurate to ≪ 0.1 Hz.
+   */
+  function phaseCyclesAt(elapsedSec, settings) {
+    if (elapsedSec <= 0) return 0;
+
+    const totalSec = settings.durationMin * 60;
+    const up = Math.min(Math.max(0, settings.rampUpSec), totalSec / 2);
+    const down = Math.min(Math.max(0, settings.rampDownSec), totalSec / 2);
+    const holdEnd = totalSec - down;
+    const target = settings.hz;
+    const base = BASE_HZ;
+    const t = Math.min(elapsedSec, totalSec);
+
+    let phase = 0;
+
+    // Ramp up [0, up]: hz = base + (target-base)*τ/up
+    if (up > 0) {
+      const dt = Math.min(t, up);
+      phase += base * dt + ((target - base) * dt * dt) / (2 * up);
+    }
+
+    if (t <= up) return phase;
+
+    // Hold [up, holdEnd]: constant target
+    {
+      const dt = Math.min(t, holdEnd) - up;
+      if (dt > 0) phase += target * dt;
+    }
+
+    if (t <= holdEnd) return phase;
+
+    // Ramp down [holdEnd, total]: hz = target + (base-target)*τ/down
+    {
+      const dt = t - holdEnd;
+      if (down > 0) {
+        phase += target * dt + ((base - target) * dt * dt) / (2 * down);
+      } else {
+        phase += base * dt;
+      }
+    }
+
+    return phase;
+  }
+
   function phaseName(elapsedSec, settings) {
     const totalSec = settings.durationMin * 60;
-    const up = Math.min(settings.rampUpSec, totalSec / 2);
-    const down = Math.min(settings.rampDownSec, totalSec / 2);
+    const up = Math.min(Math.max(0, settings.rampUpSec), totalSec / 2);
+    const down = Math.min(Math.max(0, settings.rampDownSec), totalSec / 2);
     const holdEnd = totalSec - down;
     if (elapsedSec < up) return "Ramp up";
     if (elapsedSec < holdEnd) return "Hold";
@@ -321,6 +383,8 @@
 
   function startSession(settings) {
     sessionRunning = true;
+    lastLeftBright = -1;
+    lastRightBright = -1;
     clearCircles();
     showScreen("session");
     els.hud.classList.remove("dimmed");
@@ -332,9 +396,7 @@
     const duty = settings.duty / 100;
     const alternate = settings.mode === "alternate";
     const startedAt = performance.now();
-    let phase = 0;
-    let lastTs = startedAt;
-    let hudFrames = 0;
+    let lastHudAt = 0;
 
     const hudDimTimer = setTimeout(() => {
       els.hud.classList.add("dimmed");
@@ -344,33 +406,28 @@
     const tick = (now) => {
       if (!sessionRunning) return;
 
+      // Absolute timeline from high-res clock (not cumulative dt)
       const elapsedSec = (now - startedAt) / 1000;
       if (elapsedSec >= totalSec) {
         finishSession();
         return;
       }
 
-      const dt = Math.min(0.05, (now - lastTs) / 1000);
-      lastTs = now;
-
       const hz = hzAt(elapsedSec, settings);
-      phase += hz * dt;
-      if (phase > 1e6) phase -= Math.floor(phase);
-
-      const cyclePos = phase - Math.floor(phase);
+      const cyclePos = frac(phaseCyclesAt(elapsedSec, settings));
 
       if (alternate) {
-        const leftFlash = cyclePos < duty;
-        const rightPos = (cyclePos + 0.5) % 1;
-        const rightFlash = rightPos < duty;
-        setCircles(leftFlash, rightFlash);
+        setBrightness(
+          pulseBrightness(cyclePos, duty),
+          pulseBrightness(frac(cyclePos + 0.5), duty)
+        );
       } else {
-        const flashOn = cyclePos < duty;
-        setCircles(flashOn, flashOn);
+        const b = pulseBrightness(cyclePos, duty);
+        setBrightness(b, b);
       }
 
-      hudFrames++;
-      if (hudFrames % 8 === 0) {
+      if (now - lastHudAt > 200) {
+        lastHudAt = now;
         els.hudPhase.textContent = phaseName(elapsedSec, settings);
         els.hudHz.textContent = `${formatHz(hz)} Hz`;
         els.hudTime.textContent = formatTime(totalSec - elapsedSec);

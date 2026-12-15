@@ -262,14 +262,12 @@ body {
   width: min(42vw, 42vh);
   height: min(42vw, 42vh);
   border-radius: 50%;
-  background: #000;
-  /* GPU layer for faster toggles */
-  will-change: background-color, opacity;
-  transition: none;
-}
-
-.eye-circle.on {
   background: #ffffff;
+  opacity: 0;
+  /* Compositor-friendly smooth fades (no layout/paint thrash) */
+  will-change: opacity;
+  transform: translateZ(0);
+  transition: none;
 }
 
 .session-hud {
