@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const APP_VERSION = "0.14.2";
+  const APP_VERSION = "0.14.3";
   const STORAGE_KEY = "stroboscope-custom-v1";
   const EYE_GAP_KEY = "stroboscope-eye-gap-v1";
   const EYE_GAP_DEFAULT = 50;
