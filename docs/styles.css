@@ -66,12 +66,35 @@ body {
   letter-spacing: 0.02em;
 }
 
-.app-version {
+.header-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   flex-shrink: 0;
+}
+
+.app-version {
   font-size: 0.85rem;
   font-weight: 600;
   color: var(--accent);
   font-variant-numeric: tabular-nums;
+}
+
+.btn-exit {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+#btn-eye-spacing {
+  width: 100%;
 }
 
 .version-footer {

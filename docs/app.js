@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const APP_VERSION = "0.14.0";
+  const APP_VERSION = "0.14.1";
   const STORAGE_KEY = "stroboscope-custom-v1";
   const EYE_GAP_KEY = "stroboscope-eye-gap-v1";
   const EYE_GAP_DEFAULT = 50;
@@ -84,6 +84,7 @@
     labelEyeGap: $("label-eye-gap"),
     btnEyeSpacing: $("btn-eye-spacing"),
     btnCalibrateDone: $("btn-calibrate-done"),
+    btnExit: $("btn-exit"),
     profileGrid: $("profile-grid"),
     hz: $("input-hz"),
     duty: $("input-duty"),
@@ -607,6 +608,12 @@
 
   function bindActions() {
     els.btnStart.addEventListener("click", onStart);
+    els.btnExit.addEventListener("click", () => {
+      window.close();
+      // Some browsers ignore close() unless the window was script-opened.
+      window.open("", "_self");
+      window.close();
+    });
     els.btnEyeSpacing.addEventListener("click", () => {
       applyEyeGap(loadEyeGap());
       showScreen("calibrate");
