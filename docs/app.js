@@ -1,8 +1,10 @@
 (() => {
   "use strict";
 
-  const APP_VERSION = "0.13.0";
+  const APP_VERSION = "0.14.0";
   const STORAGE_KEY = "stroboscope-custom-v1";
+  const EYE_GAP_KEY = "stroboscope-eye-gap-v1";
+  const EYE_GAP_DEFAULT = 50;
   const BASE_HZ = 0.2;
 
   const PROFILES = [
@@ -76,7 +78,12 @@
     settings: $("screen-settings"),
     countdown: $("screen-countdown"),
     session: $("screen-session"),
+    calibrate: $("screen-calibrate"),
     done: $("screen-done"),
+    eyeGap: $("input-eye-gap"),
+    labelEyeGap: $("label-eye-gap"),
+    btnEyeSpacing: $("btn-eye-spacing"),
+    btnCalibrateDone: $("btn-calibrate-done"),
     profileGrid: $("profile-grid"),
     hz: $("input-hz"),
     duty: $("input-duty"),
@@ -197,7 +204,38 @@
     els.settings.classList.toggle("hidden", name !== "settings");
     els.countdown.classList.toggle("hidden", name !== "countdown");
     els.session.classList.toggle("hidden", name !== "session");
+    els.calibrate.classList.toggle("hidden", name !== "calibrate");
     els.done.classList.toggle("hidden", name !== "done");
+  }
+
+  function clampEyeGap(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return EYE_GAP_DEFAULT;
+    return Math.min(72, Math.max(28, n));
+  }
+
+  function loadEyeGap() {
+    try {
+      const raw = localStorage.getItem(EYE_GAP_KEY);
+      if (raw == null) return EYE_GAP_DEFAULT;
+      return clampEyeGap(raw);
+    } catch {
+      return EYE_GAP_DEFAULT;
+    }
+  }
+
+  function applyEyeGap(gap) {
+    const value = clampEyeGap(gap);
+    document.documentElement.style.setProperty("--eye-gap", String(value));
+    if (els.eyeGap) els.eyeGap.value = String(value);
+    if (els.labelEyeGap) els.labelEyeGap.textContent = String(value);
+    return value;
+  }
+
+  function saveEyeGap(gap) {
+    const value = applyEyeGap(gap);
+    localStorage.setItem(EYE_GAP_KEY, String(value));
+    return value;
   }
 
   function renderProfiles() {
@@ -569,6 +607,17 @@
 
   function bindActions() {
     els.btnStart.addEventListener("click", onStart);
+    els.btnEyeSpacing.addEventListener("click", () => {
+      applyEyeGap(loadEyeGap());
+      showScreen("calibrate");
+    });
+    els.btnCalibrateDone.addEventListener("click", () => {
+      saveEyeGap(els.eyeGap.value);
+      showScreen("settings");
+    });
+    els.eyeGap.addEventListener("input", () => {
+      saveEyeGap(els.eyeGap.value);
+    });
     els.btnCancelCountdown.addEventListener("click", abortToSettings);
 
     els.session.addEventListener("pointerdown", (e) => {
@@ -618,6 +667,7 @@
     if (verEl) verEl.textContent = ver;
     if (verFooter) verFooter.textContent = APP_VERSION;
 
+    applyEyeGap(loadEyeGap());
     writeForm(draft);
     renderProfiles();
     bindForm();

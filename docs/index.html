@@ -11,7 +11,7 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icons/icon-180.png" />
   <title>Stroboscope</title>
-  <link rel="stylesheet" href="styles.css?v=0.13.0" />
+  <link rel="stylesheet" href="styles.css?v=0.14.0" />
 </head>
 <body>
   <div id="app">
@@ -20,7 +20,7 @@
       <header class="header">
         <div class="header-row">
           <h1>Stroboscope</h1>
-          <span class="app-version" id="app-version">v0.13.0</span>
+          <span class="app-version" id="app-version">v0.14.0</span>
         </div>
         <p class="subtitle">Experimental meditation light stimulus</p>
       </header>
@@ -105,10 +105,11 @@
 
       <div class="actions">
         <button type="button" class="btn btn-primary" id="btn-start">Start</button>
+        <button type="button" class="btn btn-ghost" id="btn-eye-spacing">Eye spacing</button>
         <button type="button" class="btn btn-ghost" id="btn-install" hidden>Install (PWA)</button>
       </div>
 
-      <p class="version-footer">Version <span id="app-version-footer">0.13.0</span></p>
+      <p class="version-footer">Version <span id="app-version-footer">0.14.0</span></p>
     </section>
 
     <!-- COUNTDOWN -->
@@ -134,6 +135,21 @@
       <p class="session-tap-hint" id="session-tap-hint">Tap to stop</p>
     </section>
 
+    <!-- EYE SPACING -->
+    <section id="screen-calibrate" class="screen screen-calibrate hidden" aria-label="Eye spacing">
+      <button type="button" class="btn btn-ghost calibrate-done" id="btn-calibrate-done">Done</button>
+      <div class="eye-pane eye-left">
+        <div class="eye-circle preview"></div>
+      </div>
+      <div class="eye-pane eye-right">
+        <div class="eye-circle preview"></div>
+      </div>
+      <label class="calibrate-slider">
+        <span>Distance <strong id="label-eye-gap">50</strong></span>
+        <input type="range" id="input-eye-gap" min="28" max="72" step="0.5" value="50" />
+      </label>
+    </section>
+
     <!-- DONE -->
     <section id="screen-done" class="screen screen-done hidden">
       <h2>Session complete</h2>
@@ -141,6 +157,6 @@
     </section>
   </div>
 
-  <script src="app.js?v=0.13.0" defer></script>
+  <script src="app.js?v=0.14.0" defer></script>
 </body>
 </html>
