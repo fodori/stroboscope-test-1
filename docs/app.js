@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const APP_VERSION = "0.14.1";
+  const APP_VERSION = "0.14.2";
   const STORAGE_KEY = "stroboscope-custom-v1";
   const EYE_GAP_KEY = "stroboscope-eye-gap-v1";
   const EYE_GAP_DEFAULT = 50;
@@ -85,6 +85,7 @@
     btnEyeSpacing: $("btn-eye-spacing"),
     btnCalibrateDone: $("btn-calibrate-done"),
     btnExit: $("btn-exit"),
+    btnShare: $("btn-share"),
     profileGrid: $("profile-grid"),
     hz: $("input-hz"),
     duty: $("input-duty"),
@@ -608,6 +609,28 @@
 
   function bindActions() {
     els.btnStart.addEventListener("click", onStart);
+    els.btnShare.addEventListener("click", async () => {
+      const url = location.href.split("#")[0];
+      const payload = {
+        title: "Stroboscope",
+        text: "Experimental meditation light stimulus",
+        url,
+      };
+      if (navigator.share) {
+        try {
+          await navigator.share(payload);
+          return;
+        } catch (err) {
+          if (err && err.name === "AbortError") return;
+        }
+      }
+      try {
+        await navigator.clipboard.writeText(url);
+        els.btnShare.setAttribute("aria-label", "Link copied");
+      } catch {
+        window.prompt("Copy this link", url);
+      }
+    });
     els.btnExit.addEventListener("click", () => {
       window.close();
       // Some browsers ignore close() unless the window was script-opened.

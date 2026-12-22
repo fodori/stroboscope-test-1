@@ -11,7 +11,7 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icons/icon-180.png" />
   <title>Stroboscope</title>
-  <link rel="stylesheet" href="styles.css?v=0.14.1" />
+  <link rel="stylesheet" href="styles.css?v=0.14.2" />
 </head>
 <body>
   <div id="app">
@@ -21,11 +21,18 @@
         <div class="header-row">
           <h1>Stroboscope</h1>
           <span class="header-meta">
-            <span class="app-version" id="app-version">v0.14.1</span>
+            <span class="app-version" id="app-version">v0.14.2</span>
             <button type="button" class="btn-exit" id="btn-exit" aria-label="Exit">×</button>
           </span>
         </div>
-        <p class="subtitle">Experimental meditation light stimulus</p>
+        <div class="subtitle-row">
+          <p class="subtitle">Experimental meditation light stimulus</p>
+          <button type="button" class="btn-share" id="btn-share" aria-label="Share link">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path fill="currentColor" d="M18 16.1c-.8 0-1.5.3-2 .8l-7.1-4.2c.1-.2.1-.5.1-.7s0-.5-.1-.7L16 7.2c.5.5 1.2.8 2 .8 1.7 0 3-1.3 3-3s-1.3-3-3-3-3 1.3-3 3c0 .2 0 .5.1.7L8 9.8C7.5 9.3 6.8 9 6 9 4.3 9 3 10.3 3 12s1.3 3 3 3c.8 0 1.5-.3 2-.8l7.1 4.2c-.1.2-.1.4-.1.7 0 1.6 1.3 2.9 2.9 2.9s3-1.3 3-3-1.3-2.9-2.9-2.9z"/>
+            </svg>
+          </button>
+        </div>
       </header>
 
       <div class="disclaimer" role="note">
@@ -113,7 +120,7 @@
         <button type="button" class="btn btn-ghost" id="btn-install" hidden>Install (PWA)</button>
       </div>
 
-      <p class="version-footer">Version <span id="app-version-footer">0.14.1</span></p>
+      <p class="version-footer">Version <span id="app-version-footer">0.14.2</span></p>
     </section>
 
     <!-- COUNTDOWN -->
@@ -161,6 +168,6 @@
     </section>
   </div>
 
-  <script src="app.js?v=0.14.1" defer></script>
+  <script src="app.js?v=0.14.2" defer></script>
 </body>
 </html>
